@@ -4,23 +4,22 @@ import { SharedPageActionsEditOrDelete } from '#components'
 const { setLayout } = useLayoutStore()
 
 const { getNote, note, loading, error } = useNote()
+const { deleteNote } = useDeleteNote()
+
+const backToFolder = () =>
+  navigateTo(note.value?.folderId ? { path: '/notes', query: { folder: note.value.folderId } } : '/notes')
 
 setLayout({
   actions: () =>
     h(SharedPageActionsEditOrDelete, {
-      onDelete: () => {
-        const toast = useToast()
-        toast.add({
-          title: 'Suppression de la note',
-          description: 'Cette fonctionnalité n\'est pas encore disponible.',
-          color: 'info'
-        })
+      onDelete: async () => {
+        if (!note.value || !(await deleteNote(note.value))) return
+        backToFolder()
       },
       onEdit: () => {
         navigateTo(`/notes/${note.value?.id}/edit`)
       },
-      onBack: () =>
-        navigateTo(note.value?.folderId ? { path: '/notes', query: { folder: note.value.folderId } } : '/notes')
+      onBack: backToFolder
     })
 })
 

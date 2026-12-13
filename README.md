@@ -26,6 +26,7 @@ Outils exposés, tous limités aux notes du propriétaire du token :
 | `list_folders` | Liste les dossiers (chemin et nombre de notes)                       |
 | `create_folder` | Crée un dossier, parents compris (`Projets/my-dashboard/Specs`)   |
 | `move_note`   | Déplace une note dans un dossier (`/` pour la racine)                 |
+| `delete_note` | Supprime définitivement une note                                      |
 | `list_notes`  | Liste les notes, avec recherche sur le titre et filtre par dossier    |
 | `get_note`    | Lit une note                                                          |
 | `update_note` | Remplace ou complète (`mode: "append"`) le contenu, change le titre   |

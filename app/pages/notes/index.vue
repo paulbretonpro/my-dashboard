@@ -102,6 +102,20 @@ const folderMenu = (folder: NoteFolderWithPath): DropdownMenuItem[] => [
   { label: 'Supprimer', icon: 'i-lucide-trash', color: 'error', onSelect: () => deleteFolder(folder) }
 ]
 
+const { deleteNote } = useDeleteNote()
+
+const onDeleteNote = async (note: NoteListItem) => {
+  if (!(await deleteNote(note))) return
+  // Stay on a page that still has notes after deleting the last one of a page
+  if (notes.value.length === 1 && pagination.value.page > 1) pagination.value.page--
+  await Promise.all([fetchNotes(), fetchFolders()])
+}
+
+const noteMenu = (note: NoteListItem): DropdownMenuItem[] => [
+  { label: 'Modifier', icon: 'i-lucide-pencil', onSelect: () => navigateTo(`/notes/${note.id}/edit`) },
+  { label: 'Supprimer', icon: 'i-lucide-trash', color: 'error', onSelect: () => onDeleteNote(note) }
+]
+
 const createNoteLink = computed(() =>
   currentFolderId.value === null ? '/notes/create' : { path: '/notes/create', query: { folder: currentFolderId.value } }
 )
@@ -192,6 +206,15 @@ const createNoteLink = computed(() =>
                 size="sm"
               />
             </div>
+            <UDropdownMenu :items="noteMenu(item)">
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                icon="i-lucide-ellipsis-vertical"
+                @click.stop
+              />
+            </UDropdownMenu>
           </div>
           <div class="text-sm text-muted">
             {{ new Date(item.createdAt).toLocaleDateString() }}

@@ -263,6 +263,26 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
   )
 
   server.registerTool(
+    'delete_note',
+    {
+      title: 'Delete a note',
+      description: 'Permanently delete a note. This cannot be undone: only use it when the user asked for it.',
+      inputSchema: { id: z.number().int().positive() },
+      annotations: { destructiveHint: true, idempotentHint: true }
+    },
+    async ({ id }) => {
+      const [deleted] = await db
+        .delete(notes)
+        .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+        .returning({ id: notes.id, title: notes.title })
+
+      if (!deleted) return errorResult(`Note #${id} not found`)
+
+      return textResult(`Note #${deleted.id} "${deleted.title}" deleted`)
+    }
+  )
+
+  server.registerTool(
     'list_folders',
     {
       title: 'List folders',
