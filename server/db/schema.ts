@@ -175,3 +175,19 @@ export const userGithubRepositories = pgTable('user_github_repositories', {
   repo: text('repo').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 })
+
+/**
+ * Personal access tokens, used by external clients (e.g. the MCP endpoint for Claude Code).
+ * Only a SHA-256 hash of the token is stored: the plain value is shown once, at creation.
+ */
+export const apiTokens = pgTable('api_tokens', {
+  id: serial('id').primaryKey(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenPrefix: text('token_prefix').notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+})
