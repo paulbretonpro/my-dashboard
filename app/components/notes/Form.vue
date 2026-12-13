@@ -10,6 +10,16 @@ const props = defineProps<{
 const { setLayout, setLayoutLoading } = useLayoutStore()
 
 const toast = useToast()
+const route = useRoute()
+const { folderOptions, fetchFolders } = useNoteFolders()
+
+// Folder select value: 'root' or the folder id as a string
+const initialFolderId = props.note ? props.note.folderId : Number(route.query.folder) || null
+const folder = ref(initialFolderId ? String(initialFolderId) : 'root')
+const folderId = computed(() => (folder.value === 'root' ? null : Number(folder.value)))
+
+onMounted(fetchFolders)
+
 const form = ref<Partial<NewNote>>({
   content: props.note?.content || '',
   title: props.note?.title || ''
@@ -26,7 +36,9 @@ const onSave = async () => {
 
     // An HTML document is not editable here: only its title is sent, so the
     // rich text editor never rewrites it
-    const body = isHtmlNote.value ? { title: form.value.title } : { ...form.value }
+    const body = isHtmlNote.value
+      ? { title: form.value.title, folderId: folderId.value }
+      : { ...form.value, folderId: folderId.value }
 
     const insertedNote = await $fetch<Note>(path, {
       method: isEditMode.value ? 'PUT' : 'POST',
@@ -58,7 +70,7 @@ setLayout({
   actions: () =>
     h(SharedPageActionsSaveOrCancel, {
       onSave,
-      onBack: () => navigateTo('/notes')
+      onBack: () => navigateTo(folderId.value ? { path: '/notes', query: { folder: folderId.value } } : '/notes')
     })
 })
 </script>
@@ -77,6 +89,15 @@ setLayout({
         v-model="form.title"
         placeholder="Titre"
         size="lg"
+        class="w-full"
+      />
+    </UFormField>
+
+    <UFormField label="Dossier" name="folder">
+      <USelect
+        v-model="folder"
+        :items="folderOptions"
+        icon="i-lucide-folder"
         class="w-full"
       />
     </UFormField>

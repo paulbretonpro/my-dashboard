@@ -1,43 +1,179 @@
 <script setup lang="ts">
-import type { Note } from '~~/shared/types'
+import type { DropdownMenuItem } from '@nuxt/ui'
+import type { NoteFolderWithPath, NoteListItem } from '~~/shared/types'
 
+const route = useRoute()
 const toast = useToast()
 
-const handleFetchNotes = async (options: {
-  page: number
-  perPage: number
-}): Promise<PaginatedResponse<Note> | undefined> => {
+const { folders, fetchFolders, createFolder, renameFolder, deleteFolder } = useNoteFolders()
+
+/** Current folder id, from `?folder=<id>`. null: the root. */
+const currentFolderId = computed(() => {
+  const id = Number(route.query.folder)
+  return Number.isInteger(id) && id > 0 ? id : null
+})
+
+const currentFolder = computed(() => folders.value.find(folder => folder.id === currentFolderId.value))
+
+const subFolders = computed(() =>
+  folders.value
+    .filter(folder => folder.parentId === currentFolderId.value)
+    .sort((a, b) => a.name.localeCompare(b.name))
+)
+
+const folderLink = (id: number | null) => (id === null ? '/notes' : { path: '/notes', query: { folder: id } })
+
+const breadcrumb = computed(() => {
+  const byId = new Map(folders.value.map(folder => [folder.id, folder]))
+  const trail: { label: string, to: ReturnType<typeof folderLink>, icon?: string }[] = []
+  let current = currentFolder.value
+
+  while (current && trail.length < 20) {
+    trail.unshift({ label: current.name, to: folderLink(current.id) })
+    current = current.parentId === null ? undefined : byId.get(current.parentId)
+  }
+
+  return [{ label: 'Notes', icon: 'i-lucide-notebook', to: folderLink(null) }, ...trail]
+})
+
+// Notes of the current folder, paginated
+const notes = ref<NoteListItem[]>([])
+const total = ref(0)
+const loadingNotes = ref(true)
+const pagination = ref({ page: 1, perPage: 12 })
+
+const fetchNotes = async () => {
+  loadingNotes.value = true
   try {
-    const response = await $fetch<PaginatedResponse<Note>>('/api/notes', {
+    const response = await $fetch<PaginatedResponse<NoteListItem>>('/api/notes', {
       query: {
-        page: options.page,
-        perPage: options.perPage
+        page: pagination.value.page,
+        perPage: pagination.value.perPage,
+        folderId: currentFolderId.value ?? 'root'
       }
     })
-    return response
+    notes.value = response.data
+    total.value = response.total
   } catch {
     toast.add({
       title: 'Erreur',
       description: 'Impossible de charger les notes, réessaie plus tard.',
       color: 'error'
     })
+  } finally {
+    loadingNotes.value = false
   }
 }
+
+const onPageChange = (page: number) => {
+  pagination.value.page = page
+  fetchNotes()
+}
+
+watch(currentFolderId, () => {
+  pagination.value.page = 1
+  fetchNotes()
+})
+
+onMounted(() => Promise.all([fetchFolders(), fetchNotes()]))
+
+// Folder modals
+const isCreatingFolder = ref(false)
+const renamingFolder = ref<NoteFolderWithPath>()
+const isRenamingFolder = computed({
+  get: () => !!renamingFolder.value,
+  set: (value) => {
+    if (!value) renamingFolder.value = undefined
+  }
+})
+
+const onCreateFolder = async (name: string) => {
+  if (await createFolder(name, currentFolderId.value)) isCreatingFolder.value = false
+}
+
+const onRenameFolder = async (name: string) => {
+  if (renamingFolder.value && (await renameFolder(renamingFolder.value.id, name))) {
+    renamingFolder.value = undefined
+  }
+}
+
+const folderMenu = (folder: NoteFolderWithPath): DropdownMenuItem[] => [
+  { label: 'Renommer', icon: 'i-lucide-pencil', onSelect: () => (renamingFolder.value = folder) },
+  { label: 'Supprimer', icon: 'i-lucide-trash', color: 'error', onSelect: () => deleteFolder(folder) }
+]
+
+const createNoteLink = computed(() =>
+  currentFolderId.value === null ? '/notes/create' : { path: '/notes/create', query: { folder: currentFolderId.value } }
+)
 </script>
 
 <template>
-  <SharedPage
-    title="Liste des notes"
-    description="Toutes les idées qui me passent par la tête."
-    create-path="/notes/create"
-    empty-message="Aucune note trouvée"
-    icon="i-lucide-notebook"
-    :fetch-fn="handleFetchNotes"
-  >
-    <template #default="{ items }">
+  <div class="flex flex-col gap-6 w-full lg:max-w-5xl mx-auto">
+    <UPageCard
+      :title="currentFolder?.name ?? 'Liste des notes'"
+      :description="currentFolder ? undefined : 'Toutes les idées qui me passent par la tête.'"
+      variant="naked"
+      orientation="horizontal"
+      :ui="{ title: 'text-2xl text-pretty font-bold text-highlighted' }"
+    >
+      <div class="flex gap-2 ml-auto">
+        <UButton
+          label="Nouveau dossier"
+          icon="i-lucide-folder-plus"
+          color="neutral"
+          variant="subtle"
+          @click="isCreatingFolder = true"
+        />
+        <UButton label="Ajouter" icon="i-lucide-plus" :to="createNoteLink" />
+      </div>
+    </UPageCard>
+
+    <UBreadcrumb :items="breadcrumb" />
+
+    <div v-if="subFolders.length" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+      <UCard
+        v-for="folder in subFolders"
+        :key="folder.id"
+        variant="subtle"
+        class="hover:cursor-pointer"
+        :ui="{ body: 'p-3 sm:p-3' }"
+        @click="navigateTo(folderLink(folder.id))"
+      >
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-folder" class="size-5 text-primary shrink-0" />
+          <div class="min-w-0 flex-1">
+            <div class="font-medium truncate">
+              {{ folder.name }}
+            </div>
+            <div class="text-xs text-muted">
+              {{ folder.notesCount }} note{{ folder.notesCount > 1 ? 's' : '' }}
+            </div>
+          </div>
+          <UDropdownMenu :items="folderMenu(folder)">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-ellipsis-vertical"
+              @click.stop
+            />
+          </UDropdownMenu>
+        </div>
+      </UCard>
+    </div>
+
+    <SharedPageList
+      :items="notes"
+      :loading="loadingNotes"
+      :total
+      :pagination
+      icon="i-lucide-notebook"
+      :empty-message="currentFolder ? 'Aucune note dans ce dossier' : 'Aucune note trouvée'"
+      @update:pagination="onPageChange"
+    >
       <UPageColumns>
         <UCard
-          v-for="item in items"
+          v-for="item in notes"
           :key="item.id"
           variant="subtle"
           class="hover:cursor-pointer"
@@ -56,13 +192,26 @@ const handleFetchNotes = async (options: {
                 size="sm"
               />
             </div>
-            <UButton color="neutral" variant="subtle" icon="i-lucide-ellipsis-vertical" />
           </div>
           <div class="text-sm text-muted">
             {{ new Date(item.createdAt).toLocaleDateString() }}
           </div>
         </UCard>
       </UPageColumns>
-    </template>
-  </SharedPage>
+    </SharedPageList>
+
+    <NotesFolderNameModal
+      v-model:open="isCreatingFolder"
+      title="Nouveau dossier"
+      submit-label="Créer"
+      @submit="onCreateFolder"
+    />
+    <NotesFolderNameModal
+      v-model:open="isRenamingFolder"
+      title="Renommer le dossier"
+      submit-label="Renommer"
+      :initial-name="renamingFolder?.name"
+      @submit="onRenameFolder"
+    />
+  </div>
 </template>

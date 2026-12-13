@@ -19,7 +19,8 @@ setLayout({
       onEdit: () => {
         navigateTo(`/notes/${note.value?.id}/edit`)
       },
-      onBack: () => navigateTo('/notes')
+      onBack: () =>
+        navigateTo(note.value?.folderId ? { path: '/notes', query: { folder: note.value.folderId } } : '/notes')
     })
 })
 
