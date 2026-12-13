@@ -40,6 +40,18 @@ export type SummaryWithLinks = Summary & { links: string[] }
 export type Note = typeof notes.$inferSelect
 export type NewNote = typeof notes.$inferInsert
 
+/** Public view of a personal access token: the hash never leaves the server. */
+export type ApiToken = {
+  id: number
+  name: string
+  tokenPrefix: string
+  lastUsedAt: string | null
+  createdAt: string
+}
+
+/** Returned once, when the token is created. */
+export type CreatedApiToken = ApiToken & { token: string }
+
 export enum AppFetchKeysEnum {
   PAGES = 'pages',
   TASKS = 'tasks'
