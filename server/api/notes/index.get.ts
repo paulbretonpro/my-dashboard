@@ -1,5 +1,5 @@
 import { db } from '~~/server/db'
-import { and, count, eq } from 'drizzle-orm'
+import { and, count, desc, eq } from 'drizzle-orm'
 import { notes } from '~~/server/db/schema'
 
 export default defineEventHandler(async (event) => {
@@ -19,7 +19,8 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(notes)
     .where(and(eq(notes.userId, user.sub)))
-    .orderBy(notes.createdAt)
+    // Most recent first, so a note just created (in the app or through MCP) is on page 1
+    .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit)
     .offset(offset)
 
