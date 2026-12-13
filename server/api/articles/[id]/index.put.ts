@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '~~/server/db'
 import { userArticles } from '~~/server/db/schema'
-import { ArticleUpdateBody, buildArticleUpdatePayload } from './services/update-service'
+import { buildArticleUpdatePayload, type ArticleUpdateBody } from './services/update-service'
 
 export default defineEventHandler(async (event) => {
   const user = await requireUserAuth(event)

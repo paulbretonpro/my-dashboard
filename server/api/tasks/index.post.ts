@@ -15,12 +15,27 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid tagId value' })
   }
 
+  if (typeof body.title !== 'string' || !body.title.trim()) {
+    throw createError({ statusCode: 400, statusMessage: 'Title is required' })
+  }
+
+  const status = body.status || 'todo'
+  if (!['todo', 'pending', 'done'].includes(status)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid status value' })
+  }
+
+  if (body.content !== undefined && body.content !== null && typeof body.content !== 'string') {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid content value' })
+  }
+
+  await assertTagOwnership(tagId, user.sub)
+
   const insertedTask = await db
     .insert(tasks)
     .values({
-      title: body.title,
+      title: body.title.trim(),
       content: body.content,
-      status: body.status || 'todo',
+      status,
       deadline: deadline,
       tagId: tagId,
       userId: user.sub

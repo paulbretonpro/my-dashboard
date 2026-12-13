@@ -9,7 +9,8 @@ import {
   timestamp,
   uuid
 } from 'drizzle-orm/pg-core'
-import { RssFieldMapping } from '~~/shared/types'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import type { RssFieldMapping } from '~~/shared/types'
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey(),
@@ -26,7 +27,7 @@ export const pages = pgTable('pages', {
   name: text('name').notNull(),
   icon: text('icon'),
   isFavorite: boolean('is_favorite').default(false).notNull(),
-  parentId: integer('parent_id').references(() => pages.id, { onDelete: 'cascade' }),
+  parentId: integer('parent_id').references((): AnyPgColumn => pages.id, { onDelete: 'cascade' }),
   userId: uuid('user_id')
     .references(() => users.id, { onDelete: 'cascade' })
     .notNull()
@@ -72,6 +73,7 @@ export const rssSources = pgTable('rss_sources', {
   siteUrl: text('site_url'),
   isActive: boolean('is_active').default(true).notNull(),
   lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }),
+  lastError: text('last_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   fieldMapping: jsonb('field_mapping').$type<RssFieldMapping>(),
   sourceTypeId: integer('source_type_id').references(() => sourceTypes.id, { onDelete: 'set null' })
@@ -98,7 +100,7 @@ export const userSources = pgTable(
       .references(() => rssSources.id, { onDelete: 'cascade' })
       .notNull()
   },
-  (table) => ({
+  table => ({
     pk: primaryKey({ columns: [table.userId, table.rssSourceId] })
   })
 )
@@ -115,7 +117,7 @@ export const userArticles = pgTable(
     isRead: boolean('is_read').default(false).notNull(),
     isFavorite: boolean('is_favorite').default(false).notNull()
   },
-  (table) => ({
+  table => ({
     pk: primaryKey({ columns: [table.userId, table.articleId] })
   })
 )
@@ -130,7 +132,7 @@ export const sourceTagsRelationship = pgTable(
       .references(() => sourceTags.id, { onDelete: 'cascade' })
       .notNull()
   },
-  (table) => ({
+  table => ({
     pk: primaryKey({ columns: [table.sourceId, table.tagId] })
   })
 )

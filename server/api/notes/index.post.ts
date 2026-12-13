@@ -1,21 +1,24 @@
+import { z } from 'zod'
 import { db } from '~~/server/db'
 import { notes } from '~~/server/db/schema'
-import { NewNote } from '~~/shared/types'
+
+const noteCreateSchema = z.object({
+  title: z.string().trim().min(1),
+  content: z.string()
+})
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<NewNote>(event)
   const user = await requireUserAuth(event)
+  const body = await readValidatedBody(event, noteCreateSchema.parse)
 
-  const newNote: NewNote = {
-    ...body
-  }
-  const insertedNote = await db
+  const [insertedNote] = await db
     .insert(notes)
     .values({
-      ...newNote,
+      title: body.title,
+      content: body.content,
       userId: user.sub
     })
     .returning()
 
-  return insertedNote ? insertedNote[0] : undefined
+  return insertedNote
 })

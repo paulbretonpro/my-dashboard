@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const updatePayload = buildTaskUpdatePayload(body)
+  await assertTagOwnership(updatePayload.tagId, user.sub)
 
   await db
     .update(tasks)

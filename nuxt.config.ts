@@ -12,8 +12,8 @@ export default defineNuxtConfig({
     '@nuxtjs/device'
   ],
 
-  experimental: {
-    ssrStreaming: true
+  imports: {
+    dirs: ['server/**', 'shared/**/**', 'composables/**']
   },
 
   devtools: {
@@ -21,6 +21,11 @@ export default defineNuxtConfig({
   },
 
   css: ['~/assets/css/main.css'],
+
+  runtimeConfig: {
+    // Server-only secrets: never put API keys under `public`, it is sent to the browser
+    aiGatewayApiKey: ''
+  },
 
   routeRules: {
     '/api/**': {
@@ -31,11 +36,21 @@ export default defineNuxtConfig({
     '/dashboard': { ssr: false }
   },
 
+  experimental: {
+    ssrStreaming: true
+  },
+
   compatibilityDate: '2024-07-11',
 
-  runtimeConfig: {
-    public: {
-      aiGatewayApiKey: process.env.NUXT_AI_GATEWAY_API_KEY || ''
+  vite: {
+    optimizeDeps: {
+      include: [
+        '@nuxt/ui > prosemirror-state',
+        '@nuxt/ui > prosemirror-transform',
+        '@nuxt/ui > prosemirror-model',
+        '@nuxt/ui > prosemirror-view',
+        '@nuxt/ui > prosemirror-gapcursor'
+      ]
     }
   },
 
@@ -48,28 +63,12 @@ export default defineNuxtConfig({
     }
   },
 
-  imports: {
-    dirs: ['server/**', 'shared/**/**', 'composables/**']
-  },
-
   supabase: {
     redirect: true,
     redirectOptions: {
       login: '/login',
       callback: '/confirm',
       exclude: ['/']
-    }
-  },
-
-  vite: {
-    optimizeDeps: {
-      include: [
-        '@nuxt/ui > prosemirror-state',
-        '@nuxt/ui > prosemirror-transform',
-        '@nuxt/ui > prosemirror-model',
-        '@nuxt/ui > prosemirror-view',
-        '@nuxt/ui > prosemirror-gapcursor'
-      ]
     }
   }
 })

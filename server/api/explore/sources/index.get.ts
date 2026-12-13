@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
 
   const { limit, offset } = getPagination(query)
 
-  const [{ total }] = await db
+  const [countRow] = await db
     .select({
       total: count()
     })
@@ -38,13 +38,13 @@ export default defineEventHandler(async (event) => {
     .limit(limit)
     .offset(offset)
 
-  const sourcesFormated = sources.map((source) => ({
+  const sourcesFormated = sources.map(source => ({
     ...source,
     isSubscribed: false
   }))
 
   return {
     data: sourcesFormated,
-    total: total ?? 0
+    total: countRow?.total ?? 0
   }
 })

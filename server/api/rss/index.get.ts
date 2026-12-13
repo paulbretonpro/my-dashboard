@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   if (query.page) {
     const { limit, offset } = getPagination(query)
 
-    const [{ total }] = await db.select({ total: count() }).from(rssSources).where(where)
+    const [countRow] = await db.select({ total: count() }).from(rssSources).where(where)
 
     const data = await db.query.rssSources.findMany({
       where,
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
 
     return {
       data,
-      total: total ?? 0
+      total: countRow?.total ?? 0
     }
   } else {
     const data = await db.query.rssSources.findMany({
