@@ -7,6 +7,7 @@ import {
   serial,
   text,
   timestamp,
+  unique,
   uuid
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
@@ -156,12 +157,34 @@ export const summaryArticles = pgTable('summary_articles', {
   url: text('url').notNull()
 })
 
+export const noteFolders = pgTable(
+  'note_folders',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    // null: the folder sits at the root of the notes
+    parentId: integer('parent_id').references((): AnyPgColumn => noteFolders.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  table => ({
+    // Two sibling folders cannot share a name (root folders included, see migration 0020)
+    uniqueSiblingName: unique('note_folders_user_parent_name_key')
+      .on(table.userId, table.parentId, table.name)
+      .nullsNotDistinct()
+  })
+)
+
 export const notes = pgTable('notes', {
   id: serial('id').primaryKey(),
   content: text('content').notNull(),
   // 'rich': HTML written by the Tiptap editor. 'html': a standalone HTML document
   // (e.g. a Claude Code artifact), only ever rendered in a sandboxed iframe.
   format: text('format').$type<NoteFormat>().default('rich').notNull(),
+  // null: the note sits at the root of the notes
+  folderId: integer('folder_id').references(() => noteFolders.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   title: text('title').notNull(),
   userId: uuid('user_id')

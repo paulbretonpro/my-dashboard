@@ -1,4 +1,4 @@
-import {
+import type {
   users,
   tasks,
   taskTags,
@@ -6,7 +6,8 @@ import {
   rssSources,
   articles,
   summary,
-  notes
+  notes,
+  noteFolders
 } from '~~/server/db/schema'
 
 export type User = typeof users.$inferSelect
@@ -41,6 +42,17 @@ export type NoteFormat = 'rich' | 'html'
 
 export type Note = typeof notes.$inferSelect
 export type NewNote = typeof notes.$inferInsert
+
+export type NoteFolder = typeof noteFolders.$inferSelect
+
+/** A folder as returned by GET /api/notes/folders. */
+export type NoteFolderWithPath = Pick<NoteFolder, 'id' | 'name' | 'parentId'> & {
+  path: string
+  notesCount: number
+}
+
+/** A note as returned by the list endpoint: without its content. */
+export type NoteListItem = Pick<Note, 'id' | 'title' | 'format' | 'folderId' | 'createdAt'>
 
 /** Public view of a personal access token: the hash never leaves the server. */
 export type ApiToken = {

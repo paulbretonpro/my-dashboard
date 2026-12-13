@@ -1,5 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { and, count, desc, eq, ilike } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '~~/server/db'
 import { notes } from '~~/server/db/schema'
@@ -17,6 +17,16 @@ const MAX_HTML_LENGTH = 2_000_000
 const textResult = (text: string) => ({ content: [{ type: 'text' as const, text }] })
 const errorResult = (text: string) => ({ ...textResult(text), isError: true })
 
+const folderParam = z
+  .string()
+  .max(1000)
+  .optional()
+  .describe('Folder path, e.g. "Projets/my-dashboard". Missing folders are created. Omit or "/" for the root.')
+
+const errorMessage = (error: unknown) =>
+  (error as { statusMessage?: string })?.statusMessage
+  ?? (error instanceof z.ZodError ? error.issues.map(issue => issue.message).join(', ') : 'Invalid folder path')
+
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, match => `\\${match}`)
 
 /**
@@ -26,6 +36,24 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, match => `\\${mat
 export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
   const server = new McpServer({ name: 'my-dashboard-notes', version: '1.0.0' })
   const noteUrl = (id: number) => `${baseUrl}/notes/${id}`
+
+  /** Resolves a folder path for this user: { id } (null for the root) or { error }. */
+  const resolveFolder = async (
+    path: string | undefined,
+    create: boolean
+  ): Promise<{ id: number | null } | { error: string }> => {
+    try {
+      const id = await resolveFolderPath(userId, path, { create })
+      return id === undefined ? { error: `Folder "${path}" not found` } : { id }
+    } catch (error) {
+      return { error: errorMessage(error) }
+    }
+  }
+
+  const folderLabel = async (folderId: number | null) => {
+    if (folderId === null) return '/'
+    return buildFolderPaths(await getUserFolders(userId)).get(folderId) ?? '/'
+  }
 
   server.registerTool(
     'create_note',
@@ -37,18 +65,24 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
         + 'If no title is given, the first "# heading" of the document is used.',
       inputSchema: {
         content: z.string().min(1).max(MAX_CONTENT_LENGTH).describe('The note body, in markdown'),
-        title: z.string().trim().min(1).max(300).optional().describe('Title of the note')
+        title: z.string().trim().min(1).max(300).optional().describe('Title of the note'),
+        folder: folderParam
       }
     },
-    async ({ content, title }) => {
+    async ({ content, title, folder }) => {
+      const target = await resolveFolder(folder, true)
+      if ('error' in target) return errorResult(target.error)
+
       const noteTitle = title ?? extractMarkdownTitle(content).title ?? `Note du ${new Date().toLocaleDateString('fr-FR')}`
 
       const [note] = await db
         .insert(notes)
-        .values({ title: noteTitle, content: markdownToNoteHtml(content), userId })
+        .values({ title: noteTitle, content: markdownToNoteHtml(content), folderId: target.id, userId })
         .returning({ id: notes.id, title: notes.title })
 
-      return textResult(`Note #${note!.id} "${note!.title}" created: ${noteUrl(note!.id)}`)
+      return textResult(
+        `Note #${note!.id} "${note!.title}" created in ${await folderLabel(target.id)}: ${noteUrl(note!.id)}`
+      )
     }
   )
 
@@ -62,18 +96,24 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
         + 'Use create_note instead for markdown. If no title is given, the <title> or first <h1> is used.',
       inputSchema: {
         html: z.string().min(1).max(MAX_HTML_LENGTH).describe('The full HTML document'),
-        title: z.string().trim().min(1).max(300).optional().describe('Title of the note')
+        title: z.string().trim().min(1).max(300).optional().describe('Title of the note'),
+        folder: folderParam
       }
     },
-    async ({ html, title }) => {
+    async ({ html, title, folder }) => {
+      const target = await resolveFolder(folder, true)
+      if ('error' in target) return errorResult(target.error)
+
       const noteTitle = title ?? extractHtmlTitle(html) ?? `Artefact du ${new Date().toLocaleDateString('fr-FR')}`
 
       const [note] = await db
         .insert(notes)
-        .values({ title: noteTitle, content: html, format: 'html', userId })
+        .values({ title: noteTitle, content: html, format: 'html', folderId: target.id, userId })
         .returning({ id: notes.id, title: notes.title })
 
-      return textResult(`HTML artifact saved as note #${note!.id} "${note!.title}": ${noteUrl(note!.id)}`)
+      return textResult(
+        `HTML artifact saved as note #${note!.id} "${note!.title}" in ${await folderLabel(target.id)}: ${noteUrl(note!.id)}`
+      )
     }
   )
 
@@ -81,32 +121,58 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
     'list_notes',
     {
       title: 'List notes',
-      description: 'List the notes of My Dashboard, most recent first. Optionally filter on the title.',
+      description:
+        'List the notes of My Dashboard, most recent first. Optionally filter on the title and/or on a folder. '
+        + 'Use list_folders to see the folders.',
       inputSchema: {
         search: z.string().trim().max(200).optional().describe('Text to look for in the title'),
+        folder: z
+          .string()
+          .max(1000)
+          .optional()
+          .describe('Only the notes directly in this folder path ("/" for the root). Omit for every note.'),
         limit: z.number().int().min(1).max(50).default(20),
         offset: z.number().int().min(0).default(0)
       },
       annotations: { readOnlyHint: true }
     },
-    async ({ search, limit, offset }) => {
+    async ({ search, folder, limit, offset }) => {
+      let folderFilter
+      if (folder !== undefined) {
+        const target = await resolveFolder(folder, false)
+        if ('error' in target) return errorResult(target.error)
+        folderFilter = target.id === null ? isNull(notes.folderId) : eq(notes.folderId, target.id)
+      }
+
       const where = and(
         eq(notes.userId, userId),
-        search ? ilike(notes.title, `%${escapeLike(search)}%`) : undefined
+        search ? ilike(notes.title, `%${escapeLike(search)}%`) : undefined,
+        folderFilter
       )
 
       const [countRow] = await db.select({ total: count() }).from(notes).where(where)
       const rows = await db
-        .select({ id: notes.id, title: notes.title, format: notes.format, createdAt: notes.createdAt })
+        .select({
+          id: notes.id,
+          title: notes.title,
+          format: notes.format,
+          folderId: notes.folderId,
+          createdAt: notes.createdAt
+        })
         .from(notes)
         .where(where)
         .orderBy(desc(notes.createdAt))
         .limit(limit)
         .offset(offset)
 
+      const paths = buildFolderPaths(await getUserFolders(userId))
       const result = {
         total: countRow?.total ?? 0,
-        notes: rows.map(row => ({ ...row, url: noteUrl(row.id) }))
+        notes: rows.map(({ folderId, ...row }) => ({
+          ...row,
+          folder: folderId === null ? '/' : paths.get(folderId) ?? '/',
+          url: noteUrl(row.id)
+        }))
       }
 
       return textResult(JSON.stringify(result, null, 2))
@@ -134,6 +200,7 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
             id: note.id,
             title: note.title,
             format: note.format,
+            folder: await folderLabel(note.folderId),
             createdAt: note.createdAt,
             url: noteUrl(note.id),
             content: note.content
@@ -192,6 +259,84 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
         .where(ownedNote)
 
       return textResult(`Note #${id} updated: ${noteUrl(id)}`)
+    }
+  )
+
+  server.registerTool(
+    'list_folders',
+    {
+      title: 'List folders',
+      description: 'List every folder of the notes, with its path and the number of notes directly inside.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true }
+    },
+    async () => {
+      const folders = await getUserFolders(userId)
+      const paths = buildFolderPaths(folders)
+
+      const counts = await db
+        .select({ folderId: notes.folderId, total: count() })
+        .from(notes)
+        .where(eq(notes.userId, userId))
+        .groupBy(notes.folderId)
+      const countByFolder = new Map(counts.map(row => [row.folderId, row.total]))
+
+      const result = {
+        rootNotes: countByFolder.get(null) ?? 0,
+        folders: folders
+          .map(folder => ({
+            id: folder.id,
+            path: paths.get(folder.id) ?? folder.name,
+            notes: countByFolder.get(folder.id) ?? 0
+          }))
+          .sort((a, b) => a.path.localeCompare(b.path))
+      }
+
+      return textResult(JSON.stringify(result, null, 2))
+    }
+  )
+
+  server.registerTool(
+    'create_folder',
+    {
+      title: 'Create a folder',
+      description: 'Create a folder for the notes. Parent folders are created too (like mkdir -p).',
+      inputSchema: {
+        path: z.string().min(1).max(1000).describe('Folder path, e.g. "Projets/my-dashboard/Specs"')
+      }
+    },
+    async ({ path }) => {
+      const target = await resolveFolder(path, true)
+      if ('error' in target) return errorResult(target.error)
+      if (target.id === null) return errorResult('Give a folder name')
+
+      return textResult(`Folder "${await folderLabel(target.id)}" is ready (#${target.id})`)
+    }
+  )
+
+  server.registerTool(
+    'move_note',
+    {
+      title: 'Move a note',
+      description: 'Move a note to another folder. Missing folders are created.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        folder: z.string().max(1000).describe('Destination folder path, "/" for the root')
+      }
+    },
+    async ({ id, folder }) => {
+      const target = await resolveFolder(folder, true)
+      if ('error' in target) return errorResult(target.error)
+
+      const [moved] = await db
+        .update(notes)
+        .set({ folderId: target.id })
+        .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+        .returning({ id: notes.id })
+
+      if (!moved) return errorResult(`Note #${id} not found`)
+
+      return textResult(`Note #${id} moved to ${await folderLabel(target.id)}: ${noteUrl(id)}`)
     }
   )
 

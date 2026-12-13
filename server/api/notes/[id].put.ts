@@ -5,7 +5,8 @@ import { notes } from '~~/server/db/schema'
 
 const noteUpdateSchema = z.object({
   title: z.string().trim().min(1).optional(),
-  content: z.string().optional()
+  content: z.string().optional(),
+  folderId: z.number().int().positive().nullable().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -21,6 +22,8 @@ export default defineEventHandler(async (event) => {
   if (!Object.keys(body).length) {
     throw createError({ statusCode: 400, statusMessage: 'No valid fields to update' })
   }
+
+  await assertFolderOwnership(body.folderId, user.sub)
 
   // Only the owner can update the note: the user id is part of the WHERE clause
   const [updatedNote] = await db
