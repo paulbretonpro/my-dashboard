@@ -22,9 +22,15 @@ Outils exposés, tous limités aux notes du propriétaire du token :
 | Outil         | Rôle                                                                  |
 | ------------- | --------------------------------------------------------------------- |
 | `create_note` | Crée une note à partir de markdown (titre = premier `# titre` sinon)  |
+| `save_html_artifact` | Enregistre un document HTML complet (titre = `<title>` ou `<h1>`) |
 | `list_notes`  | Liste les notes, avec recherche sur le titre                          |
 | `get_note`    | Lit une note                                                          |
 | `update_note` | Remplace ou complète (`mode: "append"`) le contenu, change le titre   |
+
+Les artefacts HTML apparaissent dans les notes avec un badge « HTML ». Ils s'affichent dans
+une iframe `sandbox` sans `allow-same-origin` : leurs scripts tournent, mais sans accès aux
+cookies, au stockage ni à l'API de l'application. Seul leur titre se modifie dans l'app
+(migration `server/db/migrations/0019_add_notes_format.sql`).
 
 Le markdown est converti en HTML (le format de l'éditeur). Le HTML brut présent dans le
 markdown est échappé. Les tableaux ne sont pas gérés par l'éditeur et sont aplatis.

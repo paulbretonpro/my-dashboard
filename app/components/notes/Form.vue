@@ -16,6 +16,7 @@ const form = ref<Partial<NewNote>>({
 })
 
 const isEditMode = computed(() => !!props.note)
+const isHtmlNote = computed(() => props.note?.format === 'html')
 
 const onSave = async () => {
   setLayoutLoading(true)
@@ -23,9 +24,13 @@ const onSave = async () => {
   try {
     const path = isEditMode.value ? `/api/notes/${props.note?.id}` : '/api/notes'
 
+    // An HTML document is not editable here: only its title is sent, so the
+    // rich text editor never rewrites it
+    const body = isHtmlNote.value ? { title: form.value.title } : { ...form.value }
+
     const insertedNote = await $fetch<Note>(path, {
       method: isEditMode.value ? 'PUT' : 'POST',
-      body: { ...form.value }
+      body
     })
 
     toast.add({
@@ -60,13 +65,32 @@ setLayout({
 
 <template>
   <div class="flex flex-col gap-4 w-full lg:max-w-2xl mx-auto">
-    <UPageCard :title :description variant="naked" orientation="horizontal" />
+    <UPageCard
+      :title
+      :description
+      variant="naked"
+      orientation="horizontal"
+    />
 
     <UFormField label="Titre de la note" name="title">
-      <UInput v-model="form.title" placeholder="Titre" size="lg" class="w-full" />
+      <UInput
+        v-model="form.title"
+        placeholder="Titre"
+        size="lg"
+        class="w-full"
+      />
     </UFormField>
 
-    <UFormField label="Contenu de la note" name="content">
+    <UAlert
+      v-if="isHtmlNote"
+      color="info"
+      variant="subtle"
+      icon="i-lucide-code"
+      title="Artefact HTML"
+      description="Le contenu de cette note est un document HTML : seul le titre se modifie ici. Pour changer le contenu, renvoie-le depuis Claude Code."
+    />
+
+    <UFormField v-else label="Contenu de la note" name="content">
       <SharedEditor v-model="form.content" />
     </UFormField>
   </div>

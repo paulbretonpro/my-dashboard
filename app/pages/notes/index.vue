@@ -40,11 +40,22 @@ const handleFetchNotes = async (options: {
           v-for="item in items"
           :key="item.id"
           variant="subtle"
-          @click.prevent="navigateTo(`/notes/${item.id}`)"
           class="hover:cursor-pointer"
+          @click.prevent="navigateTo(`/notes/${item.id}`)"
         >
           <div class="flex items-center justify-between gap-4 mb-4">
-            <div class="font-medium">{{ item.title }}</div>
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="font-medium truncate">
+                {{ item.title }}
+              </div>
+              <UBadge
+                v-if="item.format === 'html'"
+                label="HTML"
+                color="neutral"
+                variant="subtle"
+                size="sm"
+              />
+            </div>
             <UButton color="neutral" variant="subtle" icon="i-lucide-ellipsis-vertical" />
           </div>
           <div class="text-sm text-muted">

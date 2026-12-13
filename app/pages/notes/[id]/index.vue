@@ -12,7 +12,7 @@ setLayout({
         const toast = useToast()
         toast.add({
           title: 'Suppression de la note',
-          description: "Cette fonctionnalité n'est pas encore disponible.",
+          description: 'Cette fonctionnalité n\'est pas encore disponible.',
           color: 'info'
         })
       },
@@ -49,7 +49,14 @@ onUnmounted(() => {
         class="mx-auto"
       />
 
+      <NotesHtmlViewer
+        v-else-if="note?.format === 'html'"
+        :html="note.content"
+        :title="note.title"
+      />
+
       <UEditor
+        v-else
         ref="editorRef"
         :model-value="note?.content"
         content-type="markdown"
