@@ -10,7 +10,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
-import type { RssFieldMapping } from '~~/shared/types'
+import type { NoteFormat, RssFieldMapping } from '~~/shared/types'
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey(),
@@ -159,6 +159,9 @@ export const summaryArticles = pgTable('summary_articles', {
 export const notes = pgTable('notes', {
   id: serial('id').primaryKey(),
   content: text('content').notNull(),
+  // 'rich': HTML written by the Tiptap editor. 'html': a standalone HTML document
+  // (e.g. a Claude Code artifact), only ever rendered in a sandboxed iframe.
+  format: text('format').$type<NoteFormat>().default('rich').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   title: text('title').notNull(),
   userId: uuid('user_id')

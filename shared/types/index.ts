@@ -37,6 +37,8 @@ export type NewSummary = typeof summary.$inferInsert & {
 }
 export type SummaryWithLinks = Summary & { links: string[] }
 
+export type NoteFormat = 'rich' | 'html'
+
 export type Note = typeof notes.$inferSelect
 export type NewNote = typeof notes.$inferInsert
 

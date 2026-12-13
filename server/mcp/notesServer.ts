@@ -12,6 +12,7 @@ type NotesMcpContext = {
 }
 
 const MAX_CONTENT_LENGTH = 500_000
+const MAX_HTML_LENGTH = 2_000_000
 
 const textResult = (text: string) => ({ content: [{ type: 'text' as const, text }] })
 const errorResult = (text: string) => ({ ...textResult(text), isError: true })
@@ -52,6 +53,31 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
   )
 
   server.registerTool(
+    'save_html_artifact',
+    {
+      title: 'Save an HTML artifact',
+      description:
+        'Save a standalone HTML document (page, report, chart, prototype...) as a note in My Dashboard. '
+        + 'It is shown as is in the app, inside a sandboxed frame: scripts run, but with no access to the app. '
+        + 'Use create_note instead for markdown. If no title is given, the <title> or first <h1> is used.',
+      inputSchema: {
+        html: z.string().min(1).max(MAX_HTML_LENGTH).describe('The full HTML document'),
+        title: z.string().trim().min(1).max(300).optional().describe('Title of the note')
+      }
+    },
+    async ({ html, title }) => {
+      const noteTitle = title ?? extractHtmlTitle(html) ?? `Artefact du ${new Date().toLocaleDateString('fr-FR')}`
+
+      const [note] = await db
+        .insert(notes)
+        .values({ title: noteTitle, content: html, format: 'html', userId })
+        .returning({ id: notes.id, title: notes.title })
+
+      return textResult(`HTML artifact saved as note #${note!.id} "${note!.title}": ${noteUrl(note!.id)}`)
+    }
+  )
+
+  server.registerTool(
     'list_notes',
     {
       title: 'List notes',
@@ -71,7 +97,7 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
 
       const [countRow] = await db.select({ total: count() }).from(notes).where(where)
       const rows = await db
-        .select({ id: notes.id, title: notes.title, createdAt: notes.createdAt })
+        .select({ id: notes.id, title: notes.title, format: notes.format, createdAt: notes.createdAt })
         .from(notes)
         .where(where)
         .orderBy(desc(notes.createdAt))
@@ -91,7 +117,7 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
     'get_note',
     {
       title: 'Read a note',
-      description: 'Read one note. The content is returned as stored by the editor (HTML).',
+      description: 'Read one note. The content is returned as stored: editor HTML for "rich" notes, the document itself for "html" notes.',
       inputSchema: { id: z.number().int().positive() },
       annotations: { readOnlyHint: true }
     },
@@ -104,7 +130,14 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
 
       return textResult(
         JSON.stringify(
-          { id: note.id, title: note.title, createdAt: note.createdAt, url: noteUrl(note.id), content: note.content },
+          {
+            id: note.id,
+            title: note.title,
+            format: note.format,
+            createdAt: note.createdAt,
+            url: noteUrl(note.id),
+            content: note.content
+          },
           null,
           2
         )
@@ -117,12 +150,13 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
     {
       title: 'Update a note',
       description:
-        'Update the title and/or the content of a note. The content is markdown: '
-        + 'mode "replace" (default) overwrites the note, mode "append" adds it at the end.',
+        'Update the title and/or the content of a note. For a "rich" note the content is markdown: '
+        + 'mode "replace" (default) overwrites the note, mode "append" adds it at the end. '
+        + 'For an "html" note the content is the full HTML document and only "replace" is allowed.',
       inputSchema: {
         id: z.number().int().positive(),
         title: z.string().trim().min(1).max(300).optional(),
-        content: z.string().min(1).max(MAX_CONTENT_LENGTH).optional().describe('Markdown'),
+        content: z.string().min(1).max(MAX_HTML_LENGTH).optional().describe('Markdown, or HTML for an "html" note'),
         mode: z.enum(['replace', 'append']).default('replace')
       }
     },
@@ -132,11 +166,25 @@ export const createNotesMcpServer = ({ userId, baseUrl }: NotesMcpContext) => {
       }
 
       const ownedNote = and(eq(notes.id, id), eq(notes.userId, userId))
-      const existing = await db.query.notes.findFirst({ where: ownedNote, columns: { content: true } })
+      const existing = await db.query.notes.findFirst({
+        where: ownedNote,
+        columns: { content: true, format: true }
+      })
       if (!existing) return errorResult(`Note #${id} not found`)
 
-      const html = content === undefined ? undefined : markdownToNoteHtml(content)
-      const newContent = html !== undefined && mode === 'append' ? `${existing.content}${html}` : html
+      let newContent: string | undefined
+      if (existing.format === 'html') {
+        if (content !== undefined && mode === 'append') {
+          return errorResult('An HTML note can only be replaced, not appended to')
+        }
+        newContent = content
+      } else {
+        if (content !== undefined && content.length > MAX_CONTENT_LENGTH) {
+          return errorResult(`Markdown content is limited to ${MAX_CONTENT_LENGTH} characters`)
+        }
+        const html = content === undefined ? undefined : markdownToNoteHtml(content)
+        newContent = html !== undefined && mode === 'append' ? `${existing.content}${html}` : html
+      }
 
       await db
         .update(notes)

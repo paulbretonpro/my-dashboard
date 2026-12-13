@@ -48,3 +48,21 @@ export const extractMarkdownTitle = (markdown: string) => {
 
   return { title: match[1]!.trim(), body: markdown.slice(match[0].length) }
 }
+
+const decodeBasicEntities = (value: string) =>
+  value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, '\'')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+
+/** Title of an HTML document: its <title>, else its first <h1>, as plain text. */
+export const extractHtmlTitle = (html: string) => {
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
+  if (!match) return undefined
+
+  const title = decodeBasicEntities(match[1]!.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()
+  return title ? title.slice(0, 300) : undefined
+}
