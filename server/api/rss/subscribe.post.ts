@@ -1,18 +1,28 @@
 import { db } from '~~/server/db'
 import { rssSources, userSources } from '~~/server/db/schema'
 import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { requireUserAuth } from '~~/server/utils/user'
+import { httpUrlSchema } from '~~/server/utils/validation'
+
+const subscribeSchema = z.object({
+  url: httpUrlSchema,
+  name: z.string().trim().min(1).max(200),
+  siteUrl: httpUrlSchema.optional().catch(undefined)
+})
 
 export default defineEventHandler(async (event) => {
   const user = await requireUserAuth(event)
-  const body = await readBody<{ url: string; name: string; siteUrl?: string }>(event)
+  const parsed = subscribeSchema.safeParse(await readBody(event))
 
-  if (!body.url || !body.name) {
+  if (!parsed.success) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'URL and Name are required'
+      statusMessage: 'A valid http(s) URL and a name are required'
     })
   }
+
+  const body = parsed.data
 
   // 1. Check if the RSS source already exists in our database
   let [source] = await db

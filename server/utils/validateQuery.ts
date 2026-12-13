@@ -1,8 +1,8 @@
 import type { H3Event } from 'h3'
 import { getQuery, createError } from 'h3'
-import { ZodSchema } from 'zod'
+import type { ZodType } from 'zod'
 
-export default function <T>(event: H3Event, schema: ZodSchema<T>): T {
+export default function<T>(event: H3Event, schema: ZodType<T>): T {
   const rawQuery = getQuery(event)
 
   const parsed = schema.safeParse(rawQuery)

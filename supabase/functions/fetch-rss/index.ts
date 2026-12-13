@@ -31,7 +31,7 @@ function extractLink(linkVal: any): string | null {
   if (typeof linkVal === 'string') return linkVal
   if (typeof linkVal === 'object') {
     if (Array.isArray(linkVal)) {
-      const alternate = linkVal.find((l) => l['@_rel'] === 'alternate') || linkVal[0]
+      const alternate = linkVal.find(l => l['@_rel'] === 'alternate') || linkVal[0]
       return alternate?.['@_href'] || alternate?.toString() || null
     }
     return linkVal['@_href'] || linkVal['#text'] || null
@@ -39,7 +39,24 @@ function extractLink(linkVal: any): string | null {
   return linkVal.toString()
 }
 
-Deno.serve(async () => {
+// Optional shared secret: when CRON_SECRET is set on the function, callers must send it
+// in the `x-cron-secret` header (the function is deployed with verify_jwt = false).
+const CRON_SECRET = Deno.env.get('CRON_SECRET')
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+Deno.serve(async (req) => {
+  if (CRON_SECRET && req.headers.get('x-cron-secret') !== CRON_SECRET) {
+    return new Response('Unauthorized', { status: 401 })
+  }
+
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -61,6 +78,10 @@ Deno.serve(async () => {
   await Promise.allSettled(
     sources.map(async (source) => {
       try {
+        if (!isHttpUrl(source.url)) {
+          throw new Error('Unsupported feed URL protocol')
+        }
+
         console.log(`Fetching ${source.url}`)
 
         const controller = new AbortController()

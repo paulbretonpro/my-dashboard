@@ -5,6 +5,6 @@ export default withNuxt({
   rules: {
     'vue/no-multiple-template-root': 'off',
     'vue/max-attributes-per-line': ['error', { singleline: 3 }],
-    'vue/html-self-closing': 'always'
+    'vue/html-self-closing': 'error'
   }
 })

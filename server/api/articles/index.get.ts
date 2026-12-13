@@ -19,6 +19,10 @@ export default defineEventHandler(async (event) => {
 
   const [user] = await db.select().from(users).where(eq(users.id, userSession.sub))
 
+  if (!user) {
+    throw createError({ statusCode: 404, statusMessage: 'User not found' })
+  }
+
   const filters = [
     userFilter(user.id),
     sourcesFilter(query.sources),
@@ -26,12 +30,12 @@ export default defineEventHandler(async (event) => {
     newFilter(query.latest, user.previousConnection),
     periodFilter(query.period),
     sourceTypesFilter(query.sourcesTypes)
-  ].filter((filter) => !!filter)
+  ].filter(filter => !!filter)
 
   const where = filters.length ? and(...filters) : undefined
   const { limit, offset } = getPagination(query)
 
-  const [{ total }] = await db.select({ total: count() }).from(articles).where(where)
+  const [countRow] = await db.select({ total: count() }).from(articles).where(where)
 
   const data = await db.query.articles.findMany({
     where,
@@ -59,6 +63,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     data: articlesFormated,
-    total: total ?? 0
+    total: countRow?.total ?? 0
   }
 })

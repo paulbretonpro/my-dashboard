@@ -1,28 +1,37 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '~~/server/db'
 import { notes } from '~~/server/db/schema'
-import { NewNote } from '~~/shared/types'
+
+const noteUpdateSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  content: z.string().optional()
+})
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<NewNote>(event)
   const user = await requireUserAuth(event)
-  const id = Number(getRouterParam(event, 'id')) || body.id
+  const id = Number(getRouterParam(event, 'id'))
 
-  if (!id || !Number.isFinite(id) || id <= 0) {
+  if (!Number.isFinite(id) || id <= 0) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid note id' })
   }
 
-  const newNote: NewNote = {
-    ...body
+  const body = await readValidatedBody(event, noteUpdateSchema.parse)
+
+  if (!Object.keys(body).length) {
+    throw createError({ statusCode: 400, statusMessage: 'No valid fields to update' })
   }
-  const updatedNote = await db
+
+  // Only the owner can update the note: the user id is part of the WHERE clause
+  const [updatedNote] = await db
     .update(notes)
-    .set({
-      ...newNote,
-      userId: user.sub
-    })
-    .where(eq(notes.id, id))
+    .set(body)
+    .where(and(eq(notes.id, id), eq(notes.userId, user.sub)))
     .returning()
 
-  return updatedNote ? updatedNote[0] : undefined
+  if (!updatedNote) {
+    throw createError({ statusCode: 404, statusMessage: 'Note not found' })
+  }
+
+  return updatedNote
 })

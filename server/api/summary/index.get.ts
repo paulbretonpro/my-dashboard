@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const where = eq(summary.userId, user.sub)
 
-  const [{ total }] = await db.select({ total: count() }).from(summary).where(where)
+  const [countRow] = await db.select({ total: count() }).from(summary).where(where)
 
   const response = await db.query.summary.findMany({
     where,
@@ -23,6 +23,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     data: response,
-    total: total ?? 0
+    total: countRow?.total ?? 0
   }
 })
