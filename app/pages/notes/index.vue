@@ -25,15 +25,15 @@ const folderLink = (id: number | null) => (id === null ? '/notes' : { path: '/no
 
 const breadcrumb = computed(() => {
   const byId = new Map(folders.value.map(folder => [folder.id, folder]))
-  const trail: { label: string, to: ReturnType<typeof folderLink>, icon?: string }[] = []
+  const trail: { label: string, to: ReturnType<typeof folderLink>, icon?: string, folderId: number | null }[] = []
   let current = currentFolder.value
 
   while (current && trail.length < 20) {
-    trail.unshift({ label: current.name, to: folderLink(current.id) })
+    trail.unshift({ label: current.name, to: folderLink(current.id), folderId: current.id })
     current = current.parentId === null ? undefined : byId.get(current.parentId)
   }
 
-  return [{ label: 'Notes', icon: 'i-lucide-notebook', to: folderLink(null) }, ...trail]
+  return [{ label: 'Notes', icon: 'i-lucide-notebook', to: folderLink(null), folderId: null }, ...trail]
 })
 
 // Notes of the current folder, paginated
@@ -116,6 +116,66 @@ const noteMenu = (note: NoteListItem): DropdownMenuItem[] => [
   { label: 'Supprimer', icon: 'i-lucide-trash', color: 'error', onSelect: () => onDeleteNote(note) }
 ]
 
+// Drag & drop a note onto a sub-folder, or onto a breadcrumb item to move it up
+const draggedNote = ref<NoteListItem>()
+/** The folder the dragged note is over: a folder id, 'root', or undefined. */
+const dropTarget = ref<number | 'root'>()
+
+const dropKey = (folderId: number | null) => folderId ?? 'root'
+
+const onNoteDragStart = (event: DragEvent, note: NoteListItem) => {
+  draggedNote.value = note
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(note.id))
+  }
+}
+
+const onNoteDragEnd = () => {
+  draggedNote.value = undefined
+  dropTarget.value = undefined
+}
+
+/** A note can be dropped in any folder but the one it is already in. */
+const canDropIn = (folderId: number | null) =>
+  !!draggedNote.value && draggedNote.value.folderId !== folderId
+
+const onFolderDragOver = (event: DragEvent, folderId: number | null) => {
+  if (!canDropIn(folderId)) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  dropTarget.value = dropKey(folderId)
+}
+
+const onFolderDragLeave = (event: DragEvent, folderId: number | null) => {
+  // Ignore the leave events fired when the pointer moves over a child element
+  const target = event.currentTarget as HTMLElement | null
+  if (target?.contains(event.relatedTarget as Node | null)) return
+  if (dropTarget.value === dropKey(folderId)) dropTarget.value = undefined
+}
+
+const folderName = (folderId: number | null) =>
+  folderId === null ? 'Notes' : folders.value.find(folder => folder.id === folderId)?.name ?? 'le dossier'
+
+const onFolderDrop = async (event: DragEvent, folderId: number | null) => {
+  const note = draggedNote.value
+  onNoteDragEnd()
+  if (!note || note.folderId === folderId) return
+  event.preventDefault()
+
+  try {
+    await $fetch(`/api/notes/${note.id}`, { method: 'PUT', body: { folderId } })
+    toast.add({ title: `Note déplacée dans "${folderName(folderId)}"`, color: 'success' })
+  } catch {
+    toast.add({ title: 'Erreur', description: 'Impossible de déplacer la note.', color: 'error' })
+    return
+  }
+
+  // Stay on a page that still has notes after moving the last one of a page
+  if (notes.value.length === 1 && pagination.value.page > 1) pagination.value.page--
+  await Promise.all([fetchNotes(), fetchFolders()])
+}
+
 const createNoteLink = computed(() =>
   currentFolderId.value === null ? '/notes/create' : { path: '/notes/create', query: { folder: currentFolderId.value } }
 )
@@ -142,16 +202,35 @@ const createNoteLink = computed(() =>
       </div>
     </UPageCard>
 
-    <UBreadcrumb :items="breadcrumb" />
+    <UBreadcrumb :items="breadcrumb">
+      <template #item-label="{ item }">
+        <span
+          class="rounded px-1 -mx-1 transition-colors"
+          :class="{
+            'outline-2 outline-dashed outline-primary/50': draggedNote && canDropIn(item.folderId),
+            'bg-primary/15 outline-primary': dropTarget === dropKey(item.folderId)
+          }"
+          @dragover="onFolderDragOver($event, item.folderId)"
+          @dragleave="onFolderDragLeave($event, item.folderId)"
+          @drop="onFolderDrop($event, item.folderId)"
+        >
+          {{ item.label }}
+        </span>
+      </template>
+    </UBreadcrumb>
 
     <div v-if="subFolders.length" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
       <UCard
         v-for="folder in subFolders"
         :key="folder.id"
         variant="subtle"
-        class="hover:cursor-pointer"
+        class="hover:cursor-pointer transition-colors"
+        :class="{ 'ring-2 ring-primary bg-primary/10': dropTarget === folder.id }"
         :ui="{ body: 'p-3 sm:p-3' }"
         @click="navigateTo(folderLink(folder.id))"
+        @dragover="onFolderDragOver($event, folder.id)"
+        @dragleave="onFolderDragLeave($event, folder.id)"
+        @drop="onFolderDrop($event, folder.id)"
       >
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-folder" class="size-5 text-primary shrink-0" />
@@ -191,7 +270,11 @@ const createNoteLink = computed(() =>
           :key="item.id"
           variant="subtle"
           class="hover:cursor-pointer"
+          :class="{ 'opacity-50': draggedNote?.id === item.id }"
+          draggable="true"
           @click.prevent="navigateTo(`/notes/${item.id}`)"
+          @dragstart="onNoteDragStart($event, item)"
+          @dragend="onNoteDragEnd"
         >
           <div class="flex items-center justify-between gap-4 mb-4">
             <div class="flex items-center gap-2 min-w-0">
