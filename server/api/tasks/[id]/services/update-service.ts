@@ -1,4 +1,5 @@
 import { tasks } from '~~/server/db/schema'
+import { parseTaskPosition } from '~~/server/utils/taskPosition'
 
 export type TaskUpdateBody = {
   title?: string
@@ -6,10 +7,12 @@ export type TaskUpdateBody = {
   status?: 'todo' | 'pending' | 'done'
   deadline?: string | Date | null
   tagId?: number | null
+  positionX?: number
+  positionY?: number
 }
 
 export function buildTaskUpdatePayload(body: TaskUpdateBody) {
-  const { title, content, status, deadline, tagId } = body
+  const { title, content, status, deadline, tagId, positionX, positionY } = body
 
   const updatePayload: Partial<typeof tasks.$inferInsert> = {}
 
@@ -52,6 +55,9 @@ export function buildTaskUpdatePayload(body: TaskUpdateBody) {
     }
     updatePayload.tagId = tagId
   }
+
+  if (positionX !== undefined) updatePayload.positionX = parseTaskPosition(positionX)
+  if (positionY !== undefined) updatePayload.positionY = parseTaskPosition(positionY)
 
   if (!Object.keys(updatePayload).length) {
     throw createError({ statusCode: 400, statusMessage: 'No valid fields to update' })

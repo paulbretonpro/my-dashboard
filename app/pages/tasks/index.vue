@@ -6,22 +6,29 @@ setLayout({
 })
 
 const isCreating = ref(false)
-const tasksListRef = ref<any>(null)
+const newCardPosition = ref<{ x: number, y: number }>()
+const boardRef = ref<any>(null)
 const formRef = ref<any>(null)
+
+/** Without a position, the card goes to a free spot in the middle of the visible area. */
+const openCreation = (position?: { x: number, y: number }) => {
+  newCardPosition.value = position ?? boardRef.value?.freeSpot()
+  isCreating.value = true
+}
 
 const onSave = () => {
   isCreating.value = false
-  tasksListRef.value?.refresh()
+  boardRef.value?.refresh()
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 w-full lg:max-w-7xl mx-auto">
+  <div class="flex flex-col flex-1 min-h-0 gap-4 w-full">
     <div class="flex justify-between items-center gap-4">
       <div class="flex flex-col gap-1">
         <h1 class="text-2xl font-bold text-highlighted">Roadmap de sujets</h1>
         <p class="text-sm text-muted">
-          Visualisez et gérez l'état d'avancement de vos sujets à traiter sous forme de Kanban.
+          Double-cliquez dans l'espace pour y ajouter une carte, puis déplacez-la où vous voulez.
         </p>
       </div>
       <UButton
@@ -29,7 +36,7 @@ const onSave = () => {
         icon="i-lucide-plus"
         size="lg"
         class="hidden md:inline-flex"
-        @click="isCreating = true"
+        @click="openCreation()"
       />
     </div>
 
@@ -39,7 +46,7 @@ const onSave = () => {
       size="xl"
       color="primary"
       class="fixed bottom-6 right-6 z-50 rounded-full shadow-2xl md:hidden h-14 w-14 flex items-center justify-center p-0"
-      @click="isCreating = true"
+      @click="openCreation()"
     />
 
     <!-- Tiroir latéral droit pour la création d'un sujet -->
@@ -53,6 +60,7 @@ const onSave = () => {
           <TasksForm
             ref="formRef"
             hide-footer-buttons
+            :position="newCardPosition"
             @save="onSave"
             @cancel="isCreating = false"
           />
@@ -67,6 +75,8 @@ const onSave = () => {
       </template>
     </USlideover>
 
-    <TasksList ref="tasksListRef" />
+    <ClientOnly>
+      <TasksBoard ref="boardRef" @create="openCreation" />
+    </ClientOnly>
   </div>
 </template>

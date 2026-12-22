@@ -8,8 +8,6 @@ export default function useRoadmap() {
     perPage: 100
   })
 
-  const toast = useToast()
-
   // Définition de la plage de la semaine courante (du lundi au dimanche)
   const getWeekRange = () => {
     const now = new Date()
@@ -27,27 +25,6 @@ export default function useRoadmap() {
 
     return { startOfWeek, endOfWeek }
   }
-
-  // Groupement des sujets par statut pour le Kanban
-  const groupedTasks = computed(() => {
-    const groups = {
-      todo: [] as any[],
-      pending: [] as any[],
-      done: [] as any[]
-    }
-    if (!tasks.value) return groups
-
-    for (const task of tasks.value) {
-      if (task.status === 'todo') {
-        groups.todo.push(task)
-      } else if (task.status === 'pending') {
-        groups.pending.push(task)
-      } else if (task.status === 'done') {
-        groups.done.push(task)
-      }
-    }
-    return groups
-  })
 
   // Tous les sujets de la semaine courante
   const thisWeeksTasks = computed(() => {
@@ -138,46 +115,12 @@ export default function useRoadmap() {
     return html.replace(/<[^>]*>/g, '').trim()
   }
 
-  // Changer de statut rapidement avec Toast et Refresh
-  const changeTaskStatus = async (task: any, newStatus: string) => {
-    const getStatusLabel = (status: string) => {
-      switch (status) {
-        case 'todo':
-          return 'À faire'
-        case 'pending':
-          return 'En attente'
-        case 'done':
-          return 'Terminé'
-        default:
-          return 'Inconnu'
-      }
-    }
-
-    try {
-      await $fetch(`/api/tasks/${task.id}`, {
-        method: 'PUT',
-        body: { status: newStatus }
-      })
-      toast.add({
-        title: 'Roadmap mise à jour',
-        description: `Le sujet "${task.title}" est maintenant : ${getStatusLabel(newStatus)}.`,
-        color: 'success'
-      })
-      refresh()
-    } catch (err) {
-      toast.add({
-        title: 'Erreur',
-        description: 'Impossible de modifier le statut.',
-        color: 'error'
-      })
-    }
-  }
+  const changeTaskStatus = useChangeTaskStatus(refresh)
 
   return {
     tasks,
     loading,
     refresh,
-    groupedTasks,
     thisWeeksTasks,
     activeWeeksTasks,
     timelineItems,

@@ -6,7 +6,7 @@ const props = defineProps<{
 
 const emit = defineEmits(['status-change'])
 
-// On injecte la méthode de mise à jour fournie par le parent (Kanban ou Dashboard)
+// On injecte la méthode de mise à jour fournie par le parent (espace Roadmap ou Dashboard)
 // pour éviter d'instancier useRoadmap et de dupliquer les appels API de chargement au montage
 const changeTaskStatus = inject<any>('changeTaskStatus', null)
 
@@ -56,6 +56,7 @@ const handleStatusChange = async (newStatus: string) => {
             task.status === 'done' ? 'success' : task.status === 'pending' ? 'warning' : 'info'
           "
           variant="soft"
+          class="shrink-0 whitespace-nowrap"
         >
           {{
             task.status === 'done'
