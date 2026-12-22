@@ -51,6 +51,9 @@ export const tasks = pgTable('tasks', {
   status: text('status').default('todo').notNull(), // 'todo', 'pending', 'done'
   deadline: timestamp('deadline', { withTimezone: true }),
   tagId: integer('tag_id').references(() => taskTags.id, { onDelete: 'set null' }),
+  // Where the card sits on the roadmap canvas. null: not placed yet
+  positionX: integer('position_x'),
+  positionY: integer('position_y'),
   userId: uuid('user_id')
     .references(() => users.id, { onDelete: 'cascade' })
     .notNull(),

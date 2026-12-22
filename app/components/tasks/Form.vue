@@ -2,6 +2,8 @@
 const props = defineProps<{
   task?: any
   hideFooterButtons?: boolean
+  /** Where to put a new card on the roadmap canvas. */
+  position?: { x: number, y: number }
 }>()
 
 const emit = defineEmits(['save', 'cancel'])
@@ -114,7 +116,10 @@ const onSave = async () => {
       content: form.value.content,
       status: form.value.status,
       deadline: form.value.deadline ? new Date(form.value.deadline).toISOString() : null,
-      tagId: form.value.tagId
+      tagId: form.value.tagId,
+      ...(!isEditMode.value && props.position
+        ? { positionX: props.position.x, positionY: props.position.y }
+        : {})
     }
 
     await $fetch(path, {

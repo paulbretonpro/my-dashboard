@@ -1,5 +1,6 @@
 import { db } from '~~/server/db'
 import { tasks } from '~~/server/db/schema'
+import { parseTaskPosition } from '~~/server/utils/taskPosition'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<any>(event)
@@ -28,6 +29,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid content value' })
   }
 
+  const positionX = body.positionX == null ? null : parseTaskPosition(body.positionX)
+  const positionY = body.positionY == null ? null : parseTaskPosition(body.positionY)
+
   await assertTagOwnership(tagId, user.sub)
 
   const insertedTask = await db
@@ -38,6 +42,8 @@ export default defineEventHandler(async (event) => {
       status,
       deadline: deadline,
       tagId: tagId,
+      positionX,
+      positionY,
       userId: user.sub
     })
     .returning()
